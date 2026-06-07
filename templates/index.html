@@ -1,0 +1,855 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>SmartRec – AI Product Recommendations</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+  <style>
+    :root {
+      --primary: #6366f1;
+      --primary-light: #a5b4fc;
+      --primary-dark: #4338ca;
+      --accent: #f59e0b;
+      --accent2: #ec4899;
+      --bg: #080b14;
+      --surface: rgba(255,255,255,.04);
+      --surface-hover: rgba(255,255,255,.07);
+      --border: rgba(255,255,255,.09);
+      --border-hover: rgba(99,102,241,.5);
+      --text: #e8eaf6;
+      --text-muted: #6b7280;
+      --success: #10b981;
+      --r: 14px;
+      --glow: 0 0 40px rgba(99,102,241,.25);
+    }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'DM Sans', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* ── STARFIELD ── */
+    #stars-canvas {
+      position: fixed; inset: 0; z-index: 0; pointer-events: none; opacity: .6;
+    }
+
+    /* ── HEADER ── */
+    header {
+      position: sticky; top: 0; z-index: 50;
+      background: rgba(8,11,20,.85);
+      backdrop-filter: blur(20px);
+      border-bottom: 1px solid var(--border);
+      padding: 0 2rem;
+      height: 64px;
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .logo { display: flex; align-items: center; gap: .75rem; text-decoration: none; }
+    .logo-icon {
+      width: 38px; height: 38px; border-radius: 10px;
+      background: linear-gradient(135deg, var(--primary), var(--accent2));
+      display: flex; align-items: center; justify-content: center;
+      font-size: 1.1rem; flex-shrink: 0;
+      box-shadow: 0 0 16px rgba(99,102,241,.4);
+    }
+    .logo-text {
+      font-family: 'Syne', sans-serif; font-size: 1.2rem; font-weight: 800;
+      background: linear-gradient(90deg, #a5b4fc, #ec4899);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .logo-sub { font-size: .65rem; color: var(--text-muted); display: block; font-weight: 400; -webkit-text-fill-color: var(--text-muted); }
+
+    .header-right { display: flex; align-items: center; gap: .75rem; }
+    .algo-badge {
+      background: rgba(99,102,241,.12); color: var(--primary-light);
+      border: 1px solid rgba(99,102,241,.25);
+      padding: .25rem .75rem; border-radius: 99px; font-size: .72rem; font-weight: 500;
+      display: none;
+    }
+    @media(min-width:640px){ .algo-badge { display: inline-flex; align-items: center; gap: .35rem; } }
+
+    .user-pill {
+      display: flex; align-items: center; gap: .5rem;
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 99px; padding: .3rem .3rem .3rem .75rem;
+      font-size: .82rem; cursor: pointer; position: relative;
+      transition: border-color .2s;
+    }
+    .user-pill:hover { border-color: var(--border-hover); }
+    .user-avatar {
+      width: 28px; height: 28px; border-radius: 50%;
+      background: linear-gradient(135deg, var(--primary), var(--accent2));
+      display: flex; align-items: center; justify-content: center;
+      font-size: .75rem; font-weight: 700; color: #fff;
+    }
+    .user-dropdown {
+      display: none; position: absolute; top: calc(100% + 8px); right: 0;
+      background: #111827; border: 1px solid var(--border);
+      border-radius: 12px; padding: .5rem; min-width: 180px;
+      box-shadow: 0 16px 40px rgba(0,0,0,.5);
+      z-index: 200;
+    }
+    .user-pill.open .user-dropdown { display: block; }
+    .dd-item {
+      padding: .55rem .85rem; border-radius: 8px; font-size: .82rem;
+      cursor: pointer; color: var(--text-muted); transition: background .15s, color .15s;
+      display: flex; align-items: center; gap: .6rem; text-decoration: none;
+    }
+    .dd-item:hover { background: var(--surface-hover); color: var(--text); }
+    .dd-item.danger:hover { background: rgba(239,68,68,.1); color: #f87171; }
+    .dd-sep { height: 1px; background: var(--border); margin: .35rem 0; }
+
+    .btn-login {
+      background: linear-gradient(135deg, var(--primary), var(--accent2));
+      color: #fff; border: none; border-radius: 99px;
+      padding: .45rem 1.1rem; font-size: .82rem; font-weight: 600;
+      cursor: pointer; text-decoration: none;
+      transition: opacity .2s, transform .1s;
+    }
+    .btn-login:hover { opacity: .9; }
+    .btn-login:active { transform: scale(.97); }
+
+    /* ── MAIN ── */
+    .container { max-width: 1380px; margin: 0 auto; padding: 2rem 1.5rem; position: relative; z-index: 1; }
+
+    /* ── HERO SEARCH ── */
+    .hero {
+      text-align: center; padding: 3rem 1rem 2.5rem;
+      animation: fadeUp .6s ease both;
+    }
+    .hero-eyebrow {
+      font-size: .75rem; letter-spacing: .15em; text-transform: uppercase;
+      color: var(--primary-light); font-weight: 600; margin-bottom: .75rem;
+      display: flex; align-items: center; justify-content: center; gap: .5rem;
+    }
+    .hero-eyebrow::before, .hero-eyebrow::after {
+      content:''; flex: 1; max-width: 60px; height: 1px;
+      background: linear-gradient(90deg, transparent, var(--primary-light));
+    }
+    .hero-eyebrow::after { background: linear-gradient(270deg, transparent, var(--primary-light)); }
+    .hero h2 {
+      font-family: 'Syne', sans-serif; font-size: clamp(2rem, 5vw, 3.2rem);
+      font-weight: 800; line-height: 1.15; margin-bottom: .75rem;
+      background: linear-gradient(135deg, #e8eaf6 20%, #a5b4fc 60%, #ec4899 100%);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .hero p {
+      font-size: .95rem; color: var(--text-muted); max-width: 480px; margin: 0 auto 2rem;
+    }
+
+    /* ── SEARCH BOX ── */
+    .search-wrap { position: relative; max-width: 620px; margin: 0 auto 1rem; }
+    .search-box {
+      display: flex; align-items: center;
+      background: rgba(255,255,255,.05);
+      border: 1px solid var(--border);
+      border-radius: 16px; padding: .5rem .5rem .5rem 1.25rem;
+      transition: border-color .25s, box-shadow .25s;
+    }
+    .search-box:focus-within {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(99,102,241,.18), var(--glow);
+    }
+    #searchInput {
+      flex: 1; background: none; border: none; outline: none;
+      color: var(--text); font-size: 1rem; font-family: 'DM Sans', sans-serif;
+      padding-right: .75rem;
+    }
+    #searchInput::placeholder { color: var(--text-muted); }
+    .search-btn {
+      background: linear-gradient(135deg, var(--primary), var(--accent2));
+      border: none; border-radius: 10px; color: #fff;
+      padding: .65rem 1.4rem; font-size: .9rem; font-weight: 600;
+      cursor: pointer; white-space: nowrap; transition: opacity .2s, transform .1s;
+    }
+    .search-btn:hover { opacity: .88; }
+    .search-btn:active { transform: scale(.97); }
+    .search-clear {
+      background: rgba(255,255,255,.06); border: none; color: var(--text-muted);
+      border-radius: 8px; padding: .65rem .85rem; cursor: pointer;
+      margin-right: .35rem; font-size: .82rem; transition: background .2s;
+    }
+    .search-clear:hover { background: rgba(255,255,255,.1); }
+
+    /* ── AUTOCOMPLETE ── */
+    .autocomplete-dropdown {
+      position: absolute; top: calc(100% + 6px); left: 0; right: 0;
+      background: #0f1729; border: 1px solid var(--border);
+      border-radius: 14px; overflow: hidden;
+      box-shadow: 0 20px 50px rgba(0,0,0,.6);
+      z-index: 100; display: none;
+      animation: fadeDown .15s ease;
+    }
+    .autocomplete-dropdown.show { display: block; }
+    @keyframes fadeDown { from { opacity:0; transform:translateY(-6px); } to { opacity:1; transform:translateY(0); } }
+    .ac-item {
+      display: flex; align-items: center; gap: .85rem;
+      padding: .75rem 1.1rem; cursor: pointer;
+      transition: background .15s;
+      border-bottom: 1px solid rgba(255,255,255,.04);
+    }
+    .ac-item:last-child { border-bottom: none; }
+    .ac-item:hover, .ac-item.active { background: rgba(99,102,241,.12); }
+    .ac-icon { font-size: 1.1rem; flex-shrink: 0; }
+    .ac-name { font-size: .9rem; font-weight: 500; }
+    .ac-meta { font-size: .75rem; color: var(--text-muted); margin-top: .1rem; }
+    .ac-price { margin-left: auto; font-size: .82rem; color: var(--accent); font-weight: 600; flex-shrink: 0; }
+
+    /* ── FILTERS ── */
+    .filters {
+      display: flex; gap: .45rem; flex-wrap: wrap;
+      justify-content: center; margin-bottom: 2.5rem;
+      animation: fadeUp .6s .15s ease both;
+    }
+    .filter-btn {
+      background: var(--surface); border: 1px solid var(--border);
+      color: var(--text-muted); border-radius: 99px;
+      padding: .4rem 1rem; font-size: .8rem; cursor: pointer;
+      transition: all .2s; font-family: 'DM Sans', sans-serif;
+    }
+    .filter-btn:hover { border-color: var(--primary); color: var(--primary-light); }
+    .filter-btn.active {
+      background: rgba(99,102,241,.18); border-color: var(--primary);
+      color: var(--primary-light); font-weight: 600;
+    }
+
+    /* ── PERSONALIZED SECTION ── */
+    .section-header {
+      display: flex; align-items: center; gap: .75rem; margin-bottom: 1.25rem;
+    }
+    .section-title {
+      font-family: 'Syne', sans-serif; font-size: 1.1rem; font-weight: 700;
+    }
+    .section-sub { font-size: .8rem; color: var(--text-muted); margin-left: .25rem; }
+    .count-pill {
+      background: rgba(99,102,241,.2); color: var(--primary-light);
+      padding: .15rem .6rem; border-radius: 99px; font-size: .72rem; font-weight: 600;
+    }
+    .personalized-section {
+      margin-bottom: 2.5rem;
+      animation: fadeUp .5s .2s ease both;
+    }
+    .history-section {
+      margin-bottom: 2rem;
+      animation: fadeUp .5s .25s ease both;
+    }
+
+    /* ── PRODUCT GRID ── */
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 1rem;
+    }
+
+    /* ── PRODUCT CARD ── */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--r);
+      padding: 1.25rem;
+      display: flex; flex-direction: column; gap: .5rem;
+      cursor: pointer; position: relative; overflow: hidden;
+      transition: transform .25s cubic-bezier(.34,1.56,.64,1),
+                  border-color .25s, box-shadow .25s;
+      animation: cardIn .4s ease both;
+    }
+    .card::before {
+      content: ''; position: absolute; inset: 0;
+      background: linear-gradient(135deg, rgba(99,102,241,.06), rgba(236,72,153,.06));
+      opacity: 0; transition: opacity .25s;
+    }
+    .card:hover { transform: translateY(-5px) scale(1.01); border-color: var(--border-hover); box-shadow: var(--glow); }
+    .card:hover::before { opacity: 1; }
+    @keyframes cardIn { from { opacity:0; transform:translateY(16px); } to { opacity:1; transform:translateY(0); } }
+
+    .card-cat {
+      font-size: .68rem; text-transform: uppercase; letter-spacing: .1em;
+      color: var(--primary-light); font-weight: 600;
+    }
+    .card-name { font-size: .92rem; font-weight: 600; line-height: 1.35; color: var(--text); }
+    .card-brand { font-size: .75rem; color: var(--text-muted); }
+    .card-footer {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-top: auto; padding-top: .5rem;
+    }
+    .card-price { font-size: .95rem; font-weight: 700; color: var(--accent); }
+    .rating { font-size: .75rem; color: var(--text-muted); display: flex; align-items: center; gap: .25rem; }
+    .stars { color: #f59e0b; }
+    .sim-badge {
+      background: rgba(16,185,129,.12); color: var(--success);
+      border: 1px solid rgba(16,185,129,.25);
+      padding: .18rem .55rem; border-radius: 99px; font-size: .7rem; font-weight: 600;
+    }
+    .hybrid-badge {
+      background: rgba(236,72,153,.12); color: #f472b6;
+      border: 1px solid rgba(236,72,153,.25);
+      padding: .18rem .55rem; border-radius: 99px; font-size: .7rem; font-weight: 600;
+    }
+
+    /* ── HORIZONTAL SCROLL STRIP ── */
+    .scroll-strip {
+      display: flex; gap: .75rem; overflow-x: auto;
+      padding-bottom: .75rem; scrollbar-width: thin;
+      scrollbar-color: rgba(99,102,241,.3) transparent;
+    }
+    .scroll-strip .card { min-width: 200px; flex-shrink: 0; }
+
+    /* ── MODAL ── */
+    .modal-overlay {
+      display: none; position: fixed; inset: 0;
+      background: rgba(0,0,0,.75); backdrop-filter: blur(8px);
+      z-index: 200; align-items: center; justify-content: center;
+      padding: 1rem;
+    }
+    .modal-overlay.open { display: flex; }
+    .modal {
+      background: #0d1526; border: 1px solid rgba(255,255,255,.1);
+      border-radius: 20px; width: 100%; max-width: 700px;
+      max-height: 90vh; overflow-y: auto; padding: 2rem;
+      position: relative;
+      animation: modalIn .3s cubic-bezier(.34,1.56,.64,1);
+    }
+    @keyframes modalIn { from { opacity:0; transform:scale(.92) translateY(20px); } to { opacity:1; transform:scale(1) translateY(0); } }
+    .modal-close {
+      position: absolute; top: 1rem; right: 1rem;
+      background: var(--surface); border: 1px solid var(--border);
+      color: var(--text-muted); width: 32px; height: 32px; border-radius: 50%;
+      cursor: pointer; font-size: 1rem; display: flex; align-items: center; justify-content: center;
+      transition: all .15s;
+    }
+    .modal-close:hover { background: var(--surface-hover); color: var(--text); }
+
+    .modal-header { margin-bottom: 1.25rem; }
+    .modal-cat { font-size: .72rem; text-transform: uppercase; letter-spacing: .1em; color: var(--primary-light); font-weight: 600; margin-bottom: .4rem; }
+    .modal-name { font-family: 'Syne', sans-serif; font-size: 1.5rem; font-weight: 800; line-height: 1.2; }
+    .modal-tags { display: flex; gap: .4rem; flex-wrap: wrap; margin: .85rem 0; }
+    .tag {
+      background: rgba(255,255,255,.05); border: 1px solid var(--border);
+      padding: .18rem .6rem; border-radius: 6px; font-size: .72rem; color: var(--text-muted);
+    }
+    .modal-desc { font-size: .9rem; color: var(--text-muted); line-height: 1.65; margin-bottom: 1rem; }
+    .modal-specs { font-size: .8rem; color: var(--text-muted); margin-bottom: 1.25rem; line-height: 1.8; }
+    .modal-specs strong { color: var(--text); }
+    .modal-price-row { display: flex; align-items: center; gap: 1.5rem; margin-bottom: 1.5rem; }
+    .modal-price { font-family: 'Syne', sans-serif; font-size: 1.8rem; font-weight: 800; color: var(--accent); }
+    .modal-rating { display: flex; align-items: center; gap: .4rem; font-size: .9rem; color: var(--text-muted); }
+
+    .rec-section { margin-top: 1.5rem; }
+    .rec-section h3 {
+      font-family: 'Syne', sans-serif; font-size: .95rem; font-weight: 700;
+      margin-bottom: 1rem; padding-bottom: .6rem; border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; gap: .5rem;
+    }
+    .rec-mode-toggle { display: flex; gap: .4rem; margin-bottom: 1rem; }
+    .rec-mode-btn {
+      background: var(--surface); border: 1px solid var(--border);
+      color: var(--text-muted); border-radius: 99px; padding: .3rem .8rem;
+      font-size: .75rem; cursor: pointer; transition: all .2s;
+    }
+    .rec-mode-btn.active {
+      background: rgba(99,102,241,.18); border-color: var(--primary); color: var(--primary-light);
+    }
+    .rec-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .65rem; }
+
+    /* ── LOADER ── */
+    .loader { text-align: center; padding: 4rem 2rem; color: var(--text-muted); font-size: .9rem; }
+    .spinner {
+      width: 36px; height: 36px; margin: 0 auto 1rem;
+      border: 3px solid rgba(99,102,241,.2); border-top-color: var(--primary);
+      border-radius: 50%; animation: spin .7s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── EMPTY STATE ── */
+    .empty-state { text-align: center; padding: 4rem 2rem; color: var(--text-muted); }
+    .empty-icon { font-size: 2.5rem; margin-bottom: .75rem; opacity: .4; }
+
+    /* ── FOOTER ── */
+    footer {
+      text-align: center; padding: 2.5rem 1.5rem;
+      font-size: .78rem; color: var(--text-muted);
+      border-top: 1px solid var(--border); margin-top: 4rem;
+      position: relative; z-index: 1;
+    }
+    footer a { color: var(--primary-light); text-decoration: none; }
+
+    /* ── ANIMATIONS ── */
+    @keyframes fadeUp { from { opacity:0; transform:translateY(20px); } to { opacity:1; transform:translateY(0); } }
+
+    /* ── TOAST ── */
+    .toast {
+      position: fixed; bottom: 1.5rem; left: 50%; transform: translateX(-50%) translateY(100px);
+      background: #1a2540; border: 1px solid var(--border); border-radius: 99px;
+      padding: .65rem 1.25rem; font-size: .84rem; color: var(--text);
+      box-shadow: 0 8px 32px rgba(0,0,0,.4); z-index: 999;
+      transition: transform .3s cubic-bezier(.34,1.56,.64,1);
+      display: flex; align-items: center; gap: .5rem; white-space: nowrap;
+    }
+    .toast.show { transform: translateX(-50%) translateY(0); }
+
+    @media(max-width:600px){
+      .rec-grid { grid-template-columns: 1fr; }
+      .modal { padding: 1.25rem; }
+      header { padding: 0 1rem; }
+    }
+  </style>
+</head>
+<body>
+
+<canvas id="stars-canvas"></canvas>
+
+<!-- ── HEADER ── -->
+<header>
+  <a class="logo" href="/">
+    <div class="logo-icon">🎯</div>
+    <div>
+      <span class="logo-text">SmartRec</span>
+      <span class="logo-sub">Hybrid AI Recommendations</span>
+    </div>
+  </a>
+  <div class="header-right">
+    <span class="algo-badge">
+      <span>⚡</span> TF-IDF + Collaborative Filtering
+    </span>
+    {% if is_admin %}
+    <a href="/admin" style="background:rgba(245,158,11,.12);color:#fbbf24;border:1px solid rgba(245,158,11,.25);border-radius:99px;padding:.3rem .85rem;font-size:.78rem;font-weight:600;text-decoration:none;transition:opacity .2s;" onmouseover="this.style.opacity=.8" onmouseout="this.style.opacity=1">
+      📊 Admin
+    </a>
+    {% endif %}
+    {% if username %}
+    <div class="user-pill" id="userPill" onclick="toggleDropdown()">
+      <span>{{ username }}</span>
+      <div class="user-avatar">{{ username[0].upper() }}</div>
+      <div class="user-dropdown" id="userDropdown">
+        <div class="dd-item" onclick="loadPersonalized()">✨ For You</div>
+        <div class="dd-item" onclick="showHistory()">🕒 My History</div>
+        {% if is_admin %}
+        <div class="dd-sep"></div>
+        <a class="dd-item" href="/admin">📊 Admin Dashboard</a>
+        {% endif %}
+        <div class="dd-sep"></div>
+        <a class="dd-item danger" href="/logout">↩ Logout</a>
+      </div>
+    </div>
+    {% else %}
+    <a href="/login" class="btn-login">Sign In</a>
+    {% endif %}
+  </div>
+</header>
+
+<!-- ── MAIN ── -->
+<div class="container">
+
+  <!-- Hero Search -->
+  <div class="hero">
+    <div class="hero-eyebrow">Powered by Hybrid AI</div>
+    <h2>Discover Products<br>Made for You</h2>
+    <p>Real-time recommendations using TF-IDF content analysis + collaborative intelligence</p>
+    <div class="search-wrap">
+      <div class="search-box">
+        <input id="searchInput" type="text" autocomplete="off"
+               placeholder="Search gaming laptop, wireless earbuds, fitness…"/>
+        <button class="search-clear" onclick="clearSearch()" title="Clear">✕</button>
+        <button class="search-btn" onclick="searchProducts()">Search →</button>
+      </div>
+      <div class="autocomplete-dropdown" id="autocompleteDropdown"></div>
+    </div>
+  </div>
+
+  <!-- Category Filters -->
+  <div class="filters" id="filters">
+    <button class="filter-btn active" onclick="filterCategory('all', this)">✦ All</button>
+    {% for cat in categories %}
+    <button class="filter-btn" onclick="filterCategory('{{ cat }}', this)">{{ cat }}</button>
+    {% endfor %}
+  </div>
+
+  <!-- Personalized Recommendations (logged in users) -->
+  {% if username and user_history %}
+  <div class="personalized-section" id="personalizedSection">
+    <div class="section-header">
+      <span class="section-title">✨ For You</span>
+      <span class="section-sub">Based on your history</span>
+    </div>
+    <div class="scroll-strip" id="personalizedGrid">
+      <div class="loader" style="padding:1.5rem"><div class="spinner"></div></div>
+    </div>
+  </div>
+  {% endif %}
+
+  <!-- History Strip -->
+  {% if username and user_history %}
+  <div class="history-section">
+    <div class="section-header">
+      <span class="section-title">🕒 Recently Viewed</span>
+      <button onclick="clearHistory()" style="margin-left:auto;background:none;border:none;color:var(--text-muted);cursor:pointer;font-size:.78rem;">Clear</button>
+    </div>
+    <div class="scroll-strip">
+      {% for p in user_history %}
+      <div class="card" onclick="openProduct('{{ p.product_id }}')">
+        <div class="card-cat">{{ p.category }}</div>
+        <div class="card-name">{{ p.product_name }}</div>
+        <div class="card-brand">{{ p.brand }}</div>
+        <div class="card-footer">
+          <div class="card-price">₹{{ "{:,}".format(p.price|int) }}</div>
+          <div class="rating"><span class="stars">★</span> {{ p.rating }}</div>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+
+  <!-- Product Grid -->
+  <div class="section-header">
+    <span class="section-title" id="gridTitle">All Products</span>
+    <span class="count-pill" id="countBadge">{{ products|length }}</span>
+  </div>
+  <div class="grid" id="productGrid">
+    {% for p in products %}
+    <div class="card" onclick="openProduct('{{ p.product_id }}')" style="animation-delay:{{ loop.index0 * 0.04 }}s">
+      <div class="card-cat">{{ p.category }}</div>
+      <div class="card-name">{{ p.product_name }}</div>
+      <div class="card-brand">{{ p.brand }}</div>
+      <div class="card-footer">
+        <div class="card-price">₹{{ "{:,}".format(p.price|int) }}</div>
+        <div class="rating"><span class="stars">★</span> {{ p.rating }}</div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+
+<!-- ── MODAL ── -->
+<div class="modal-overlay" id="modalOverlay" onclick="closeModalOnBg(event)">
+  <div class="modal" id="modal">
+    <button class="modal-close" onclick="closeModal()">✕</button>
+    <div id="modalContent">
+      <div class="loader"><div class="spinner"></div>Loading…</div>
+    </div>
+  </div>
+</div>
+
+<!-- ── TOAST ── -->
+<div class="toast" id="toast"></div>
+
+<footer>
+  SmartRec – Hybrid Recommendation System &nbsp;·&nbsp;
+  <strong>Arun K</strong> (730923104018) &nbsp;·&nbsp;
+  <a href="https://excel.edu.in" target="_blank">Excel Engineering College</a>, Komarapalayam &nbsp;·&nbsp; 2026
+</footer>
+
+<script>
+// ── STAR CANVAS ──────────────────────────────────────────────
+(function() {
+  const c = document.getElementById('stars-canvas');
+  const ctx = c.getContext('2d');
+  let W, H, stars = [];
+  function resize() {
+    W = c.width = window.innerWidth;
+    H = c.height = window.innerHeight;
+  }
+  function init() {
+    resize();
+    stars = Array.from({length:140}, () => ({
+      x: Math.random()*W, y: Math.random()*H,
+      r: Math.random()*.9 + .2,
+      speed: Math.random()*.3+.05,
+      opacity: Math.random()*.6+.1,
+      twinkle: Math.random()*Math.PI*2
+    }));
+  }
+  function draw(t) {
+    ctx.clearRect(0,0,W,H);
+    stars.forEach(s => {
+      s.twinkle += .008;
+      const op = s.opacity * (.7 + .3*Math.sin(s.twinkle));
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.r, 0, Math.PI*2);
+      ctx.fillStyle = `rgba(200,210,255,${op})`;
+      ctx.fill();
+      s.y -= s.speed;
+      if(s.y < -2) { s.y = H+2; s.x = Math.random()*W; }
+    });
+    requestAnimationFrame(draw);
+  }
+  window.addEventListener('resize', init);
+  init(); draw(0);
+})();
+
+// ── USER DROPDOWN ────────────────────────────────────────────
+function toggleDropdown() {
+  document.getElementById('userPill')?.classList.toggle('open');
+}
+document.addEventListener('click', e => {
+  if(!e.target.closest('#userPill')) document.getElementById('userPill')?.classList.remove('open');
+});
+
+// ── TOAST ────────────────────────────────────────────────────
+function showToast(msg, icon='✓') {
+  const t = document.getElementById('toast');
+  t.innerHTML = `<span>${icon}</span> ${msg}`;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2500);
+}
+
+// ── AUTOCOMPLETE ─────────────────────────────────────────────
+let acTimer = null, acIdx = -1, acItems = [];
+
+document.getElementById('searchInput').addEventListener('input', e => {
+  clearTimeout(acTimer);
+  const q = e.target.value.trim();
+  if(q.length < 2) { closeAC(); return; }
+  acTimer = setTimeout(() => fetchAC(q), 180);
+});
+
+document.getElementById('searchInput').addEventListener('keydown', e => {
+  const dd = document.getElementById('autocompleteDropdown');
+  const items = dd.querySelectorAll('.ac-item');
+  if(e.key === 'ArrowDown') { e.preventDefault(); acIdx = Math.min(acIdx+1, items.length-1); highlightAC(items); }
+  else if(e.key === 'ArrowUp') { e.preventDefault(); acIdx = Math.max(acIdx-1, -1); highlightAC(items); }
+  else if(e.key === 'Enter') {
+    if(acIdx >= 0 && acItems[acIdx]) { openProduct(acItems[acIdx].product_id); closeAC(); }
+    else searchProducts();
+  } else if(e.key === 'Escape') closeAC();
+});
+
+function highlightAC(items) {
+  items.forEach((it,i) => it.classList.toggle('active', i===acIdx));
+  if(acIdx>=0 && items[acIdx]) document.getElementById('searchInput').value = acItems[acIdx].product_name;
+}
+
+async function fetchAC(q) {
+  const res = await fetch(`/api/autocomplete?q=${encodeURIComponent(q)}`);
+  acItems = await res.json();
+  const dd = document.getElementById('autocompleteDropdown');
+  if(!acItems.length) { closeAC(); return; }
+  dd.innerHTML = acItems.map((p,i) => `
+    <div class="ac-item" data-idx="${i}" onclick="acSelect(${i})">
+      <span class="ac-icon">🛍</span>
+      <div>
+        <div class="ac-name">${highlight(p.product_name, q)}</div>
+        <div class="ac-meta">${p.category} · ★ ${p.rating}</div>
+      </div>
+      <span class="ac-price">₹${Number(p.price).toLocaleString('en-IN')}</span>
+    </div>`).join('');
+  dd.classList.add('show');
+  acIdx = -1;
+}
+
+function highlight(text, q) {
+  const re = new RegExp(`(${q.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')})`, 'gi');
+  return text.replace(re, '<mark style="background:rgba(99,102,241,.3);color:#a5b4fc;border-radius:3px">$1</mark>');
+}
+
+function acSelect(i) {
+  document.getElementById('searchInput').value = acItems[i].product_name;
+  closeAC();
+  openProduct(acItems[i].product_id);
+}
+function closeAC() {
+  document.getElementById('autocompleteDropdown').classList.remove('show');
+  acIdx = -1;
+}
+document.addEventListener('click', e => {
+  if(!e.target.closest('.search-wrap')) closeAC();
+});
+
+// ── PRODUCT MODAL ────────────────────────────────────────────
+let currentProductId = null;
+let recMode = 'hybrid'; // 'content' | 'hybrid'
+
+async function openProduct(productId) {
+  currentProductId = productId;
+  document.getElementById('modalOverlay').classList.add('open');
+  document.getElementById('modalContent').innerHTML =
+    '<div class="loader"><div class="spinner"></div>Loading product…</div>';
+
+  try {
+    const [detailRes, recRes] = await Promise.all([
+      fetch(`/api/product/${productId}`),
+      fetch(`/api/recommend/hybrid/${productId}?n=6`)
+    ]);
+    const detail = await detailRes.json();
+    const recData = await recRes.json();
+    renderModal(detail, recData.recommendations || [], recMode);
+  } catch(e) {
+    document.getElementById('modalContent').innerHTML = '<p style="color:#f87171">Failed to load.</p>';
+  }
+}
+
+function renderModal(detail, recs, mode) {
+  const specs = (detail.specifications||'').split('|').map(s => {
+    const [k,v] = s.split(':');
+    return v ? `<strong>${k}:</strong> ${v}` : s;
+  }).join(' &nbsp;·&nbsp; ');
+
+  const recCards = recs.map(r => {
+    const badge = r.rec_type === 'hybrid'
+      ? `<span class="hybrid-badge">🔀 ${r.similarity_score}%</span>`
+      : `<span class="sim-badge">${r.similarity_score}% match</span>`;
+    return `<div class="card" onclick="openProduct('${r.product_id}')">
+      <div class="card-cat">${r.category}</div>
+      <div class="card-name">${r.product_name}</div>
+      <div class="card-brand">${r.brand}</div>
+      <div class="card-footer">
+        <div class="card-price">₹${Number(r.price).toLocaleString('en-IN')}</div>
+        ${badge}
+      </div>
+    </div>`;
+  }).join('');
+
+  document.getElementById('modalContent').innerHTML = `
+    <div class="modal-header">
+      <div class="modal-cat">${detail.category} · ${detail.brand}</div>
+      <div class="modal-name">${detail.product_name}</div>
+      <div class="modal-tags">
+        ${(detail.keywords||'').split(' ').filter(Boolean).slice(0,8).map(k => `<span class="tag">${k}</span>`).join('')}
+      </div>
+    </div>
+    <div class="modal-desc">${detail.description||''}</div>
+    <div class="modal-specs">${specs}</div>
+    <div class="modal-price-row">
+      <div class="modal-price">₹${Number(detail.price).toLocaleString('en-IN')}</div>
+      <div class="modal-rating"><span class="stars">★</span> ${detail.rating} / 5.0</div>
+    </div>
+    ${recs.length ? `
+    <div class="rec-section">
+      <h3>🔗 Recommended Products</h3>
+      <div class="rec-mode-toggle">
+        <button class="rec-mode-btn ${recMode==='hybrid'?'active':''}" onclick="switchRecMode('hybrid','${detail.product_id}')">🔀 Hybrid AI</button>
+        <button class="rec-mode-btn ${recMode==='content'?'active':''}" onclick="switchRecMode('content','${detail.product_id}')">📄 Content Only</button>
+      </div>
+      <div class="rec-grid">${recCards}</div>
+    </div>` : ''}`;
+}
+
+async function switchRecMode(mode, productId) {
+  recMode = mode;
+  document.querySelectorAll('.rec-mode-btn').forEach(b => {
+    b.classList.toggle('active', b.textContent.toLowerCase().includes(mode==='hybrid'?'hybrid':'content'));
+  });
+  const endpoint = mode === 'hybrid'
+    ? `/api/recommend/hybrid/${productId}?n=6`
+    : `/api/recommend/product/${productId}?n=6`;
+  document.querySelector('.rec-grid').innerHTML = '<div class="loader"><div class="spinner"></div></div>';
+  const res = await fetch(endpoint);
+  const data = await res.json();
+  const recs = data.recommendations || [];
+  const detail = await (await fetch(`/api/product/${productId}`)).json();
+  renderModal(detail, recs, mode);
+}
+
+function closeModal() { document.getElementById('modalOverlay').classList.remove('open'); }
+function closeModalOnBg(e) { if(e.target===document.getElementById('modalOverlay')) closeModal(); }
+
+// ── SEARCH ───────────────────────────────────────────────────
+async function searchProducts() {
+  const query = document.getElementById('searchInput').value.trim();
+  closeAC();
+  if(!query) return clearSearch();
+  document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+  setGridLoading(`Results for "${query}"`);
+  const res  = await fetch(`/api/recommend/search?q=${encodeURIComponent(query)}&n=24`);
+  const data = await res.json();
+  renderCards(data.recommendations||[], true);
+}
+
+async function clearSearch() {
+  document.getElementById('searchInput').value = '';
+  closeAC();
+  document.querySelectorAll('.filter-btn').forEach((b,i) => b.classList.toggle('active', i===0));
+  setGridLoading('All Products');
+  const res  = await fetch('/api/products');
+  const data = await res.json();
+  renderCards(data);
+}
+
+// ── CATEGORY FILTER ──────────────────────────────────────────
+async function filterCategory(cat, btn) {
+  document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById('searchInput').value = '';
+  setGridLoading(cat === 'all' ? 'All Products' : cat);
+  const res  = await fetch(`/api/products?category=${encodeURIComponent(cat)}`);
+  const data = await res.json();
+  renderCards(data);
+}
+
+// ── PERSONALIZED ─────────────────────────────────────────────
+async function loadPersonalized() {
+  const sec = document.getElementById('personalizedSection');
+  if(sec) sec.style.display='block';
+  const grid = document.getElementById('personalizedGrid');
+  if(!grid) return;
+  grid.innerHTML = '<div class="loader" style="padding:1.5rem"><div class="spinner"></div></div>';
+  const res  = await fetch('/api/personalized');
+  const data = await res.json();
+  if(!data.length) { grid.innerHTML = '<p style="color:var(--text-muted);padding:1rem">No personalized picks yet — explore some products!</p>'; return; }
+  grid.innerHTML = data.map(p => `
+    <div class="card" onclick="openProduct('${p.product_id}')">
+      <div class="card-cat">${p.category}</div>
+      <div class="card-name">${p.product_name}</div>
+      <div class="card-brand">${p.brand}</div>
+      <div class="card-footer">
+        <div class="card-price">₹${Number(p.price).toLocaleString('en-IN')}</div>
+        <span class="hybrid-badge">For You</span>
+      </div>
+    </div>`).join('');
+}
+
+// ── HISTORY ──────────────────────────────────────────────────
+function showHistory() {
+  window.scrollTo({top: 0, behavior:'smooth'});
+  showToast('Scroll up to see your history', '🕒');
+}
+
+async function clearHistory() {
+  await fetch('/api/history/clear', {method:'POST'});
+  document.querySelector('.history-section')?.remove();
+  showToast('History cleared', '✓');
+}
+
+// ── HELPERS ──────────────────────────────────────────────────
+function setGridLoading(title) {
+  document.getElementById('gridTitle').textContent = title;
+  document.getElementById('countBadge').textContent = '…';
+  document.getElementById('productGrid').innerHTML =
+    '<div class="loader" style="grid-column:1/-1"><div class="spinner"></div>Loading…</div>';
+}
+
+function renderCards(products, showSim=false) {
+  document.getElementById('countBadge').textContent = products.length;
+  if(!products.length) {
+    document.getElementById('productGrid').innerHTML =
+      '<div class="empty-state" style="grid-column:1/-1"><div class="empty-icon">🔍</div><p>No products found.</p></div>';
+    return;
+  }
+  document.getElementById('productGrid').innerHTML = products.map((p,i) => {
+    const badge = showSim && p.similarity_score > 0
+      ? `<span class="sim-badge">${p.similarity_score}% match</span>`
+      : `<div class="rating"><span class="stars">★</span> ${p.rating}</div>`;
+    return `<div class="card" onclick="openProduct('${p.product_id}')" style="animation-delay:${i*0.04}s">
+      <div class="card-cat">${p.category}</div>
+      <div class="card-name">${p.product_name}</div>
+      <div class="card-brand">${p.brand}</div>
+      <div class="card-footer">
+        <div class="card-price">₹${Number(p.price).toLocaleString('en-IN')}</div>
+        ${badge}
+      </div>
+    </div>`;
+  }).join('');
+}
+
+// Load personalized on page load if logged in
+{% if username and user_history %}
+window.addEventListener('DOMContentLoaded', () => setTimeout(loadPersonalized, 400));
+{% endif %}
+</script>
+</body>
+</html>
